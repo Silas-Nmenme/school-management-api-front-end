@@ -10,6 +10,17 @@
       }
     }
     const headers = new Headers(options.headers || {});
+    let isApiRequest = true;
+    if (typeof url === 'string') {
+      try {
+        const requestUrl = new URL(url, window.location.href);
+        const apiUrl = new URL(getApiBase(), window.location.href);
+        isApiRequest = requestUrl.origin === apiUrl.origin;
+      } catch (_) {}
+    }
+    if (!isApiRequest) {
+      return nativeFetch(url, { ...options, headers });
+    }
     const tenantSlug = getTenantSlug();
     if (tenantSlug && !headers.has('X-Tenant-Slug')) {
       headers.set('X-Tenant-Slug', tenantSlug);
