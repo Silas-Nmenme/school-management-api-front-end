@@ -3,7 +3,7 @@
 
   const app = document.getElementById('app');
   const routes = new Set([
-    'home', 'school-register', 'login', 'register', 'reset', 'track',
+    'home', 'school-register', 'login', 'register', 'reset', 'track', 'change-password',
     'platform', 'admin', 'staff', 'student', 'academics', 'lms', 'library', 'exams', 'payments', 'applications',
     'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files'
   ]);
@@ -39,7 +39,28 @@
     return (location.hash.replace(/^#\/?/, '') || 'home').split('?')[0];
   }
 
+  function dashboardRoute(role = getRole()) {
+    if (role === 'admin') return 'admin';
+    if (role === 'superadmin') return 'platform';
+    if (role === 'student') return 'student';
+    if (role === 'moderator') return 'applications';
+    if (['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian'].includes(role)) return 'staff';
+    return 'home';
+  }
+
+  function replaceRoute(route) {
+    history.replaceState(history.state, '', `${location.pathname}${location.search}#/${route}`);
+  }
+
   function navigate(route) {
+    if (route === 'login' && hasActiveSession()) {
+      const dashboard = dashboardRoute();
+      if (currentHash() !== dashboard) {
+        replaceRoute(dashboard);
+        router();
+      }
+      return;
+    }
     location.hash = `#/${route}`;
   }
 
@@ -64,22 +85,44 @@
     return localStorage.getItem('token');
   }
 
-  function tokenRole(token) {
+  function tokenPayload(token) {
     try {
-      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-      return JSON.parse(atob(payload)).role || null;
+      const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const binary = atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '='));
+      const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(bytes));
     } catch (_) {
       return null;
     }
+  }
+
+  function tokenRole(token) {
+    return tokenPayload(token)?.role || null;
   }
 
   function getRole() {
     return localStorage.getItem('userRole');
   }
 
+  function hasActiveSession() {
+    const token = getToken(getRole());
+    if (!token) return false;
+    const payload = tokenPayload(token);
+    const expiration = Number(payload?.exp);
+    if (payload?.exp !== undefined && Number.isFinite(expiration) && expiration * 1000 <= Date.now()) {
+      clearSession();
+      return false;
+    }
+    return true;
+  }
+
   function isAuthenticated(roleList) {
     const role = getRole();
-    return Boolean(getToken(role) && (!roleList || roleList.includes(role)));
+    return hasActiveSession() && (!roleList || roleList.includes(role));
+  }
+
+  function brandHref() {
+    return hasActiveSession() ? `#/${dashboardRoute()}` : '#/home';
   }
 
   function clearSession() {
@@ -119,7 +162,7 @@
     const role = getRole();
     const name = localStorage.getItem('userEmail') || roleLabel || 'Account';
     return `<aside class="sidebar" id="sidebar">
-      <a class="brand" href="#/home"><span class="brand-mark">${escapeHtml((brandName()).slice(0, 1).toUpperCase())}</span><span>${escapeHtml(brandName())}</span></a>
+      <a class="brand" href="${brandHref()}"><span class="brand-mark">${escapeHtml((brandName()).slice(0, 1).toUpperCase())}</span><span>${escapeHtml(brandName())}</span></a>
       <nav class="sidebar-nav">${window.EdvoraReceipt.groupNav(items).map(item => item.heading ? `<small class="nav-heading">${item.heading}</small>` : `<button class="nav-item ${currentHash() === item.route ? 'active' : ''}" data-route="${item.route}"><span class="nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span></button>`).join('')}</nav>
       <div class="sidebar-footer"><div class="profile-chip"><div class="avatar">${escapeHtml((roleLabel || role || 'U').slice(0, 1).toUpperCase())}</div><div><strong>${escapeHtml(name)}</strong><span>${escapeHtml(roleLabel || role || 'User')}</span></div></div></div>
     </aside><div class="mobile-overlay" id="mobile-overlay"></div>`;
@@ -131,7 +174,7 @@
 
   function renderLanding() {
     app.innerHTML = `<main class="landing">
-      <nav class="landing-nav"><a class="brand" href="#/home"><span class="brand-mark">E</span><span>Edvora</span></a><div class="nav-actions"><a class="nav-link" href="#/track">Track application</a><button class="btn btn-outline" data-route="login">Sign in</button><button class="btn btn-primary" data-route="school-register">Register a school</button></div></nav>
+      <nav class="landing-nav"><a class="brand" href="${brandHref()}"><span class="brand-mark">E</span><span>Edvora</span></a><div class="nav-actions"><a class="nav-link" href="#/track">Track application</a><button class="btn btn-outline" data-route="login">Sign in</button><button class="btn btn-primary" data-route="school-register">Register a school</button></div></nav>
       <section class="hero"><div><div class="eyebrow">One campus. Every operation.</div><h1>Run your school with <span>clarity.</span></h1><p class="hero-copy">Edvora connects admissions, academic operations, learning, examinations, attendance, and finance in one secure multi-school workspace.</p><div class="hero-actions"><button class="btn btn-primary" data-route="school-register">Register your school</button><button class="btn btn-outline" data-route="login">Open workspace</button></div></div>
       <div class="hero-visual"><div class="mini-window"><div class="mini-top"><div class="mini-logo">Institution overview</div><div class="avatar">S</div></div><div class="mini-grid"><div class="metric-mini"><strong>People</strong><span>Students & staff</span></div><div class="metric-mini"><strong>Study</strong><span>Courses & programmes</span></div><div class="metric-mini"><strong>Learn</strong><span>Attendance & LMS</span></div></div><div class="chart"><i style="height:42%"></i><i style="height:58%"></i><i style="height:48%"></i><i style="height:72%"></i><i style="height:64%"></i><i style="height:88%"></i><i style="height:78%"></i></div></div></div></section>
       <section class="feature-band"><div class="feature-inner"><div class="section-heading"><div><div class="eyebrow">Complete operations</div><h2>Built for modern institutions</h2></div><button class="btn btn-outline" data-route="applications">Explore admissions</button></div><div class="feature-grid">
@@ -142,12 +185,12 @@
       </div></div></section>
       <section class="solution-section"><div class="solution-inner"><div><div class="eyebrow">One connected workspace</div><h2>Every school function, in one place</h2><p>Give administrators, staff, lecturers, and students a focused workspace tailored to their role.</p></div><div class="solution-grid"><article><span>01</span><h3>Admissions</h3><p>Applications, departmental choices, review decisions, and applicant tracking.</p></article><article><span>02</span><h3>Academic operations</h3><p>Sessions, semesters, programmes, departments, faculty, and course offerings.</p></article><article><span>03</span><h3>Learning</h3><p>Assignments, submissions, attendance, course materials, examinations, and results.</p></article><article><span>04</span><h3>Finance</h3><p>Institutional invoices, payment initialization, and provider webhook records.</p></article></div></div></section>
       <section class="landing-cta"><div><div class="eyebrow">Start with your institution</div><h2>Build a better digital campus.</h2><p>Register your school and submit it for platform review.</p></div><div class="hero-actions"><button class="btn btn-primary" data-route="school-register">Register a school</button><button class="btn btn-outline" data-route="login">Sign in</button></div></section>
-      <footer class="landing-footer"><a class="brand" href="#/home"><span class="brand-mark">E</span><span>Edvora</span></a><div><a href="#/track">Track application</a><a href="#/contact">Contact</a><a href="#/visit">Visit campus</a><a href="#/login">Sign in</a><a href="#/school-register">Register</a></div><p>Institutional education technology, one workspace.</p></footer>
+      <footer class="landing-footer"><a class="brand" href="${brandHref()}"><span class="brand-mark">E</span><span>Edvora</span></a><div><a href="#/track">Track application</a><a href="#/contact">Contact</a><a href="#/visit">Visit campus</a><a href="#/login">Sign in</a><a href="#/school-register">Register</a></div><p>Institutional education technology, one workspace.</p></footer>
     </main>`;
   }
 
   async function renderSchoolRegister() {
-    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Establish your digital campus.</h1><p>Submit your institution for review and receive a dedicated school workspace after approval.</p></div><div class="auth-proof"><div><strong>1</strong><span>Unified workspace</span></div><div><strong>360°</strong><span>Institution visibility</span></div></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">New institution</div><h1>Register a school</h1><p>Tell us about the institution you want to operate on Edvora.</p><div id="form-alert"></div><form id="school-register-form"><div class="form-grid">
+    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="${brandHref()}"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Establish your digital campus.</h1><p>Submit your institution for review and receive a dedicated school workspace after approval.</p></div><div class="auth-proof"><div><strong>1</strong><span>Unified workspace</span></div><div><strong>360°</strong><span>Institution visibility</span></div></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">New institution</div><h1>Register a school</h1><p>Tell us about the institution you want to operate on Edvora.</p><div id="form-alert"></div><form id="school-register-form"><div class="form-grid">
     <div class="field full"><label for="name">School name</label><input id="name" name="name" required><span class="field-error"></span></div>
     <div class="field"><label for="requestedSlug">Portal identifier</label><input id="requestedSlug" name="requestedSlug" pattern="[a-z0-9\\-]+" placeholder="greenfield-college" required><span class="field-error"></span></div>
     <div class="field"><label for="contactEmail">Contact email</label><input id="contactEmail" name="contactEmail" type="email" required><span class="field-error"></span></div>
@@ -189,7 +232,7 @@
 
   async function renderLogin() {
     setTenantFromUrl();
-    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>${escapeHtml(state.tenant?.name || 'Edvora')}</span></a><div><h1>Welcome back.</h1><p>Sign in to the workspace assigned to your institution and role.</p></div><div class="auth-proof"><div><strong>Role-aware</strong><span>Secure access</span></div><div><strong>Tenant-safe</strong><span>School isolation</span></div></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Secure workspace</div><h1>Sign in</h1><p>Choose the account type you use.</p><div class="role-tabs"><button class="role-tab active" data-role="student">Student</button><button class="role-tab" data-role="staff">Staff</button><button class="role-tab" data-role="admin">Admin</button></div><form id="login-form"><div class="form-grid"><div class="field full"><label>Email address</label><input name="email" type="email" autocomplete="email" required></div><div class="field full"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div></div><div class="form-actions"><button class="btn btn-secondary" type="button" data-route="reset">Forgot password</button><button class="btn btn-primary" type="submit">Sign in</button></div><p class="muted">Have a student ID from your school? <a href="#/register">Create a student account</a></p></form></div></section></main>`;
+    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="${brandHref()}"><span class="brand-mark light">E</span><span>${escapeHtml(state.tenant?.name || 'Edvora')}</span></a><div><h1>Welcome back.</h1><p>Sign in to the workspace assigned to your institution and role.</p></div><div class="auth-proof"><div><strong>Role-aware</strong><span>Secure access</span></div><div><strong>Tenant-safe</strong><span>School isolation</span></div></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Secure workspace</div><h1>Sign in</h1><p>Choose the account type you use.</p><div class="role-tabs"><button class="role-tab active" data-role="student">Student</button><button class="role-tab" data-role="staff">Staff</button><button class="role-tab" data-role="admin">Admin</button></div><form id="login-form"><div class="form-grid"><div class="field full"><label>Email address</label><input name="email" type="email" autocomplete="email" required></div><div class="field full"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div></div><div class="form-actions"><button class="btn btn-secondary" type="button" data-route="reset">Forgot password</button><button class="btn btn-primary" type="submit">Sign in</button></div><p class="muted">New applicant? <a href="#/applications">Apply for admission</a></p></form></div></section></main>`;
 
     let selectedRole = 'student';
     document.querySelectorAll('.role-tab').forEach(tab => tab.addEventListener('click', () => {
@@ -223,7 +266,7 @@
           navigate(result.staff?.mustChangePassword ? 'profile' : 'staff');
         } else {
           localStorage.setItem('userRole', 'student');
-          navigate('student');
+          navigate(result.mustChangePassword ? 'change-password' : 'student');
         }
         toast('Signed in successfully');
       } catch (error) {
@@ -234,8 +277,37 @@
     });
   }
 
+  function renderStudentPasswordChange() {
+    if (!isAuthenticated(['student'])) return navigate('login');
+    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/student"><span class="brand-mark light">E</span><span>${escapeHtml(state.tenant?.name || 'Edvora')}</span></a><div><h1>Secure your student portal.</h1><p>Your school issued a temporary password. Choose a new password before continuing.</p></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">First sign-in</div><h1>Change your password</h1><p>Use at least 8 characters. Your temporary password will stop working after this change.</p><form id="student-password-change-form"><div class="form-grid"><div class="field full"><label>Email address</label><input type="email" value="${escapeHtml(localStorage.getItem('userEmail') || '')}" readonly></div><div class="field full"><label>Temporary password</label><input name="currentPassword" type="password" autocomplete="current-password" required></div><div class="field full"><label>New password</label><input name="newPassword" type="password" minlength="8" autocomplete="new-password" required></div><div class="field full"><label>Confirm new password</label><input name="confirmPassword" type="password" minlength="8" autocomplete="new-password" required></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Set password and continue</button></div></form></div></section></main>`;
+    document.getElementById('student-password-change-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = Object.fromEntries(new FormData(form).entries());
+      if (data.newPassword !== data.confirmPassword) {
+        toast('New passwords do not match', 'error');
+        return;
+      }
+      const button = form.querySelector('[type="submit"]');
+      button.disabled = true;
+      try {
+        const result = await SchoolApi.request('/students/change-password', {
+          method: 'POST',
+          body: JSON.stringify(data)
+        });
+        localStorage.setItem('token', result.token);
+        toast('Password updated. Your student portal is ready.');
+        navigate('student');
+      } catch (error) {
+        toast(error.message, 'error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   async function renderReset() {
-    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Recover access.</h1><p>Verify your email with the one-time code sent to your account.</p></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Password recovery</div><h1>Reset password</h1><form id="reset-form"><div class="form-grid"><div class="field full"><label>Email address</label><input name="email" type="email" required></div><div class="field full"><button class="btn btn-secondary" type="button" id="send-otp">Send OTP</button></div><div class="field full"><label>OTP</label><input name="otp" inputmode="numeric" maxlength="6"></div><div class="field full"><label>New password</label><input name="password" type="password" minlength="8"></div><div class="field full"><label>Confirm password</label><input name="confirm" type="password" minlength="8"></div></div><div class="form-actions"><a class="nav-link" href="#/login">Back to sign in</a><button class="btn btn-primary" type="submit">Reset password</button></div></form></div></section></main>`;
+    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="${brandHref()}"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Recover access.</h1><p>Verify your email with the one-time code sent to your account.</p></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Password recovery</div><h1>Reset password</h1><form id="reset-form"><div class="form-grid"><div class="field full"><label>Email address</label><input name="email" type="email" required></div><div class="field full"><button class="btn btn-secondary" type="button" id="send-otp">Send OTP</button></div><div class="field full"><label>OTP</label><input name="otp" inputmode="numeric" maxlength="6"></div><div class="field full"><label>New password</label><input name="password" type="password" minlength="8"></div><div class="field full"><label>Confirm password</label><input name="confirm" type="password" minlength="8"></div></div><div class="form-actions"><a class="nav-link" href="#/login">Back to sign in</a><button class="btn btn-primary" type="submit">Reset password</button></div></form></div></section></main>`;
     let studentId = null;
     let resetToken = null;
     document.getElementById('send-otp').addEventListener('click', async () => {
@@ -261,7 +333,7 @@
   }
 
   async function renderTrack() {
-    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Track your application.</h1><p>Enter the application ID returned after submission.</p></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Admissions</div><h1>Application status</h1><form id="track-form"><div class="form-grid"><div class="field full"><label>Application ID</label><input name="id" required></div></div><div class="form-actions"><a class="nav-link" href="#/home">Back home</a><button class="btn btn-primary" type="submit">Check status</button></div></form><div id="track-result" style="margin-top:18px"></div></div></section></main>`;
+    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="${brandHref()}"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Track your application.</h1><p>Enter the application ID returned after submission.</p></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Admissions</div><h1>Application status</h1><form id="track-form"><div class="form-grid"><div class="field full"><label>Application ID</label><input name="id" required></div></div><div class="form-actions"><a class="nav-link" href="#/home">Back home</a><button class="btn btn-primary" type="submit">Check status</button></div></form><div id="track-result" style="margin-top:18px"></div></div></section></main>`;
     document.getElementById('track-form').addEventListener('submit', async event => {
       event.preventDefault();
       const id = new FormData(event.currentTarget).get('id');
@@ -457,13 +529,13 @@
       }, {});
       const admission = profile.admission;
       const admissionText = admission
-        ? `${admission.departmentId?.name || admission.departmentName || 'Department'}${admission.facultyId?.name || admission.facultyName ? ` · ${admission.facultyId?.name || admission.facultyName}` : ''}`
+        ? `${admission.admissionLevel || p.currentLevel || 'Level not set'} · ${admission.departmentId?.name || admission.departmentName || 'Department'}${admission.facultyId?.name || admission.facultyName ? ` · ${admission.facultyId?.name || admission.facultyName}` : ''}`
         : 'No accepted admission is linked to this account. Contact the registrar.';
       const courseRows = registrations.length ? `<table><thead><tr><th>Course</th><th>Programme</th><th>Session / semester</th><th>Status</th></tr></thead><tbody>${registrations.slice(0, 6).map(item => `<tr><td>${escapeHtml(item.offering?.course?.name || 'Course')}</td><td>${escapeHtml(item.offering?.programme?.name || '-')}</td><td>${escapeHtml(item.academicSession?.code || item.academicSession?.name || '-')} / ${escapeHtml(item.semester?.name || '-')}</td><td>${statusBadge(item.status)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty"><div>No course requests or registrations yet.</div></div>';
       const examRows = exams.length ? `<table><thead><tr><th>Examination</th><th>Course</th><th>Schedule</th></tr></thead><tbody>${exams.slice(0, 5).map(item => `<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.offering?.course?.name || '-')}</td><td>${escapeHtml(item.startsAt ? new Date(item.startsAt).toLocaleString() : '-')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty"><div>No eligible published examinations.</div></div>';
       const feeSummary = Object.entries(outstandingByCurrency).map(([currency, amount]) => `<p><strong>${escapeHtml(currency)} ${(amount / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> outstanding across ${openInvoices.filter(invoice => invoice.currency === currency).length} invoice(s)</p>`).join('') || '<p class="muted">No fees are currently due.</p>';
       const sectionError = result => result.status === 'rejected' ? `<p class="muted">${escapeHtml(result.reason.message)}</p>` : '';
-      app.querySelector('#student-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">${escapeHtml(state.tenant?.name || 'School portal')} · Student portal</div><h2>Welcome, ${escapeHtml(`${p.Firstname || ''} ${p.Lastname || ''}`.trim() || 'Student')}.</h2><p>Student ID ${escapeHtml(p.studentId || '-')} · ${escapeHtml(admission?.course || 'Academic account')}</p></div><div class="toolbar-actions"><button class="btn btn-primary" data-route="academics">Browse my courses</button><button class="btn btn-outline" data-route="payments">Pay school fees</button></div></div><section class="panel"><div class="panel-header"><h3>Admission record</h3><span class="status ${admission ? 'active' : 'pending'}">${admission ? 'Accepted' : 'Needs review'}</span></div><div class="panel-body"><p>${escapeHtml(admissionText)}</p></div></section><div class="metric-grid">${metricCard('Registered courses', enrolled.length, 'CO')}${metricCard('Requests awaiting approval', pending.length, 'CR')}${metricCard('Eligible examinations', exams.length, 'EX')}${metricCard('Published results', publishedResults.length, 'GR')}${metricCard('Open fee invoices', openInvoices.length, '₦')}</div><div class="dashboard-grid"><section class="panel"><div class="panel-header"><h3>Course registrations</h3><button class="btn btn-sm btn-secondary" data-route="academics">View catalogue</button></div><div class="table-wrap">${courseRows}${sectionError(registrationResult)}</div></section><section class="panel"><div class="panel-header"><h3>Fees and balances</h3><button class="btn btn-sm btn-secondary" data-route="payments">View invoices</button></div><div class="panel-body">${feeSummary}${sectionError(invoicesResult)}</div></section><section class="panel"><div class="panel-header"><h3>Upcoming examinations</h3><button class="btn btn-sm btn-secondary" data-route="exams">Open exams</button></div><div class="table-wrap">${examRows}${sectionError(examsResult)}</div></section><section class="panel"><div class="panel-header"><h3>Recent grades</h3></div><div class="table-wrap">${gradesTable(grades)}</div>${sectionError(gradesResult)}</section></div><div class="panel" style="margin-top:16px"><div class="panel-header"><h3>Recent activity</h3></div><div class="panel-body">${activity.length ? activity.slice(-8).reverse().map(item => `<p><strong>${escapeHtml(item.action)}</strong><br><span class="muted">${escapeHtml(item.timestamp ? new Date(item.timestamp).toLocaleString() : '')} ${escapeHtml(item.details || '')}</span></p>`).join('') : '<div class="empty"><div>No recent activity.</div></div>'}${sectionError(activityResult)}</div></div>`;
+      app.querySelector('#student-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">${escapeHtml(state.tenant?.name || 'School portal')} · Student portal</div><h2>Welcome, ${escapeHtml(`${p.Firstname || ''} ${p.Lastname || ''}`.trim() || 'Student')}.</h2><p>Student ID ${escapeHtml(p.studentId || '-')} · ${escapeHtml(admission?.admissionLevel || p.currentLevel || 'Level not assigned')} · ${escapeHtml(admission?.course || 'Academic account')}</p></div><div class="toolbar-actions"><button class="btn btn-primary" data-route="academics">Browse my courses</button><button class="btn btn-outline" data-route="payments">Pay school fees</button></div></div><section class="panel"><div class="panel-header"><h3>Admission record</h3><span class="status ${admission ? 'active' : 'pending'}">${admission ? 'Accepted' : 'Needs review'}</span></div><div class="panel-body"><p>${escapeHtml(admissionText)}</p></div></section><div class="metric-grid">${metricCard('Registered courses', enrolled.length, 'CO')}${metricCard('Requests awaiting approval', pending.length, 'CR')}${metricCard('Eligible examinations', exams.length, 'EX')}${metricCard('Published results', publishedResults.length, 'GR')}${metricCard('Open fee invoices', openInvoices.length, '₦')}</div><div class="dashboard-grid"><section class="panel"><div class="panel-header"><h3>Course registrations</h3><button class="btn btn-sm btn-secondary" data-route="academics">View catalogue</button></div><div class="table-wrap">${courseRows}${sectionError(registrationResult)}</div></section><section class="panel"><div class="panel-header"><h3>Fees and balances</h3><button class="btn btn-sm btn-secondary" data-route="payments">View invoices</button></div><div class="panel-body">${feeSummary}${sectionError(invoicesResult)}</div></section><section class="panel"><div class="panel-header"><h3>Upcoming examinations</h3><button class="btn btn-sm btn-secondary" data-route="exams">Open exams</button></div><div class="table-wrap">${examRows}${sectionError(examsResult)}</div></section><section class="panel"><div class="panel-header"><h3>Recent grades</h3></div><div class="table-wrap">${gradesTable(grades)}</div>${sectionError(gradesResult)}</section></div><div class="panel" style="margin-top:16px"><div class="panel-header"><h3>Recent activity</h3></div><div class="panel-body">${activity.length ? activity.slice(-8).reverse().map(item => `<p><strong>${escapeHtml(item.action)}</strong><br><span class="muted">${escapeHtml(item.timestamp ? new Date(item.timestamp).toLocaleString() : '')} ${escapeHtml(item.details || '')}</span></p>`).join('') : '<div class="empty"><div>No recent activity.</div></div>'}${sectionError(activityResult)}</div></div>`;
     } catch (error) { app.querySelector('#student-content').innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>${escapeHtml(error.message)}</div></div>`; }
   }
 
@@ -480,7 +552,7 @@
   async function renderApplications() {
     const isAdmin = isAuthenticated(['admin', 'superadmin']);
     if (!isAdmin) {
-      app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>Edvora Admissions</span></a><div><h1>Apply to study.</h1><p>Choose a faculty, department, and available course.</p></div></section><section class="auth-panel"><div class="auth-card"><div id="application-form-container"></div></div></section></main>`;
+      app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="${brandHref()}"><span class="brand-mark light">E</span><span>Edvora Admissions</span></a><div><h1>Apply to study.</h1><p>Choose a faculty, department, and available course.</p></div></section><section class="auth-panel"><div class="auth-card"><div id="application-form-container"></div></div></section></main>`;
       await renderApplicationForm();
       return;
     }
@@ -488,7 +560,7 @@
       { route: 'admin', icon: '◫', label: 'Overview' },
       { route: 'applications', icon: '▧', label: 'Applications' },
       { route: 'academics', icon: '◷', label: 'Academics' }
-    ], 'School administration', `<div class="welcome-row"><div><div class="eyebrow">Admissions</div><h2>Applications</h2><p>Review and update admission decisions.</p></div></div><div class="panel"><div class="toolbar" style="padding:14px"><div class="search"><input id="application-search" placeholder="Search applicant or email"></div><select id="application-status" class="field"><option value="all">All statuses</option><option>Pending</option><option>Under Review</option><option>Approved</option><option>Rejected</option><option>Accepted</option></select><form id="application-email-lookup" class="toolbar-actions"><input name="email" type="email" placeholder="Look up exact email" required><button class="btn btn-sm btn-secondary" type="submit">Find</button></form></div><div id="application-lookup-result"></div><div id="application-list" class="table-wrap"></div></div>`);
+    ], 'School administration', `<div class="welcome-row"><div><div class="eyebrow">Admissions</div><h2>Applications</h2><p>Assign the entry level, then choose “Accept & provision account” to create the student login and email credentials.</p></div></div><div class="panel"><div class="toolbar" style="padding:14px"><div class="search"><input id="application-search" placeholder="Search applicant or email"></div><select id="application-status" class="field"><option value="all">All statuses</option><option>Pending</option><option>Under Review</option><option>Approved</option><option>Rejected</option><option>Accepted</option></select><form id="application-email-lookup" class="toolbar-actions"><input name="email" type="email" placeholder="Look up exact email" required><button class="btn btn-sm btn-secondary" type="submit">Find</button></form></div><div id="application-lookup-result"></div><div id="application-list" class="table-wrap"></div></div>`);
     await loadApplications();
   }
 
@@ -496,7 +568,7 @@
     const target = document.getElementById('application-form-container');
     try {
       const faculties = await SchoolApi.request('/faculties', { auth: false });
-      target.innerHTML = `<div class="eyebrow">Admissions</div><h1>Admission application</h1><p>Complete all required information.</p><form id="application-form"><div class="form-grid"><div class="field"><label>First name</label><input name="firstName" required></div><div class="field"><label>Last name</label><input name="lastName" required></div><div class="field"><label>Email</label><input name="email" type="email" required></div><div class="field"><label>Phone</label><input name="phone" required></div><div class="field full"><label>Address</label><input name="address"></div><div class="field full"><label>High school</label><input name="highSchool" required></div><div class="field"><label>GPA</label><input name="gpa" type="number" min="0" max="4" step="0.01"></div><div class="field"><label>Faculty</label><select name="facultyId" id="faculty-select" required><option value="">Select faculty</option>${faculties.map(f => `<option value="${escapeHtml(f._id)}">${escapeHtml(f.name)}</option>`).join('')}</select></div><div class="field"><label>Department</label><select name="departmentId" id="department-select" required><option value="">Select department</option></select></div><div class="field"><label>Course</label><select name="course" id="course-select" required><option value="">Select course</option></select></div><div class="field full"><label>Personal statement</label><textarea name="essay" maxlength="2000"></textarea></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Submit application</button></div></form>`;
+      target.innerHTML = `<div class="eyebrow">Admissions</div><h1>Admission application</h1><p>Complete all required information. If accepted, your school will email your student login credentials.</p><form id="application-form"><div class="form-grid"><div class="field"><label>First name</label><input name="firstName" required></div><div class="field"><label>Last name</label><input name="lastName" required></div><div class="field"><label>Email</label><input name="email" type="email" required></div><div class="field"><label>Phone</label><input name="phone" required></div><div class="field"><label>Age</label><input name="age" type="number" min="1" max="120" step="1" required></div><div class="field full"><label>Address</label><input name="address"></div><div class="field full"><label>High school</label><input name="highSchool" required></div><div class="field"><label>GPA</label><input name="gpa" type="number" min="0" max="4" step="0.01"></div><div class="field"><label>Faculty</label><select name="facultyId" id="faculty-select" required><option value="">Select faculty</option>${faculties.map(f => `<option value="${escapeHtml(f._id)}">${escapeHtml(f.name)}</option>`).join('')}</select></div><div class="field"><label>Department</label><select name="departmentId" id="department-select" required><option value="">Select department</option></select></div><div class="field"><label>Course</label><select name="course" id="course-select" required><option value="">Select course</option></select></div><div class="field full"><label>Personal statement</label><textarea name="essay" maxlength="2000"></textarea></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Submit application</button></div></form>`;
       document.getElementById('faculty-select').addEventListener('change', async event => {
         const dept = document.getElementById('department-select');
         dept.innerHTML = '<option>Loading...</option>';
@@ -533,30 +605,56 @@
     try {
       const data = await SchoolApi.request('/admin/applications');
       const render = items => {
-        target.innerHTML = items.length ? `<table><thead><tr><th>Applicant</th><th>Email</th><th>Course</th><th>Status</th><th>Action</th></tr></thead><tbody>${items.map(a => `<tr><td>${escapeHtml(`${a.firstName} ${a.lastName}`)}</td><td>${escapeHtml(a.email)}</td><td>${escapeHtml(a.course)}</td><td>${statusBadge(a.status)}</td><td><button class="btn btn-sm btn-outline" data-application-details="${escapeHtml(a._id)}">Details</button><select class="field" data-application-status="${escapeHtml(a._id)}"><option>${escapeHtml(a.status)}</option><option>Under Review</option><option>Approved</option><option>Rejected</option><option>Accepted</option></select></td></tr>`).join('')}</tbody></table>` : `<div class="empty"><div><div class="empty-icon">▧</div>No applications found.</div></div>`;
+        target.innerHTML = items.length ? `<table><thead><tr><th>Applicant</th><th>Email</th><th>Age</th><th>Admission level</th><th>Course</th><th>Status</th><th>Action</th></tr></thead><tbody>${items.map(a => `<tr><td>${escapeHtml(`${a.firstName} ${a.lastName}`)}</td><td>${escapeHtml(a.email)}</td><td>${a.age ? escapeHtml(a.age) : `<input class="field" data-application-age="${escapeHtml(a._id)}" type="number" min="1" max="120" placeholder="Required" aria-label="Applicant age" required>`}</td><td><select class="field" data-application-level="${escapeHtml(a._id)}"><option value="">${a.admissionLevel ? escapeHtml(a.admissionLevel) : 'Assign level'}</option>${['100L', '200L', '300L', '400L', '500L', '600L'].map(level => `<option value="${level}" ${a.admissionLevel === level ? 'selected' : ''}>${level}</option>`).join('')}</select></td><td>${escapeHtml(a.course)}</td><td>${statusBadge(a.status)}</td><td><button class="btn btn-sm btn-outline" data-application-details="${escapeHtml(a._id)}">Details</button><select class="field" data-application-status="${escapeHtml(a._id)}"><option value="${escapeHtml(a.status)}">${escapeHtml(a.status)}</option><option value="Under Review">Under Review</option><option value="Approved">Approved</option><option value="Rejected">Rejected</option><option value="Accepted">Accept &amp; provision account</option></select>${a.status === 'Accepted' ? `<button class="btn btn-sm btn-outline" data-resend-admission-credentials="${escapeHtml(a._id)}">Resend login</button>` : ''}</td></tr>`).join('')}</tbody></table>` : `<div class="empty"><div><div class="empty-icon">▧</div>No applications found.</div></div>`;
       };
       render(data.applications || []);
-      document.getElementById('application-search').addEventListener('input', event => {
+      document.getElementById('application-search').oninput = event => {
         const q = event.target.value.toLowerCase();
         render((data.applications || []).filter(a => `${a.firstName} ${a.lastName} ${a.email}`.toLowerCase().includes(q)));
-      });
-      document.getElementById('application-status').addEventListener('change', async event => {
+      };
+      document.getElementById('application-status').onchange = async event => {
         const status = event.target.value;
         const endpoint = status === 'all' ? '/admin/applications' : `/admin/applications/filter/${encodeURIComponent(status)}`;
         try { const filtered = await SchoolApi.request(endpoint); render(filtered.applications || []); } catch (error) { toast(error.message, 'error'); }
-      });
-      document.addEventListener('change', async event => {
+      };
+      target.onchange = async event => {
         const select = event.target.closest('[data-application-status]');
         if (!select) return;
         try {
-          await SchoolApi.request(`/admin/applications/${select.dataset.applicationStatus}/status`, {
+          const applicationId = select.dataset.applicationStatus;
+          const payload = { status: select.value };
+          if (payload.status === 'Accepted') {
+            const ageInput = target.querySelector(`[data-application-age="${applicationId}"]`);
+            if (ageInput) payload.age = Number(ageInput.value);
+            payload.admissionLevel = target.querySelector(`[data-application-level="${applicationId}"]`)?.value;
+          }
+          const result = await SchoolApi.request(`/admin/applications/${applicationId}/status`, {
             method: 'PUT',
-            body: JSON.stringify({ status: select.value })
+            body: JSON.stringify(payload)
           });
-          toast('Application status updated');
+          if (payload.status === 'Accepted' && result.credentialsSent) {
+            toast(`Admission accepted. Login credentials were emailed to ${result.application.email}.`);
+          } else if (payload.status === 'Accepted' && result.studentAccountCreated) {
+            toast('Admission accepted, but credential email failed. Use Resend login to retry.', 'error');
+          } else {
+            toast('Application status updated');
+          }
           await loadApplications();
         } catch (error) { toast(error.message, 'error'); }
-      });
+      };
+      target.onclick = async event => {
+        const button = event.target.closest('[data-resend-admission-credentials]');
+        if (!button) return;
+        button.disabled = true;
+        try {
+          const result = await SchoolApi.request(`/admin/applications/${button.dataset.resendAdmissionCredentials}/credentials/resend`, { method: 'POST' });
+          toast(result.message || 'Temporary login credentials sent');
+        } catch (error) {
+          toast(error.message, 'error');
+        } finally {
+          button.disabled = false;
+        }
+      };
     } catch (error) { target.innerHTML = `<div class="empty"><div>${escapeHtml(error.message)}</div></div>`; }
   }
 
@@ -633,13 +731,26 @@
 
   async function router() {
     setTenantFromUrl();
+    let route = currentHash();
+    const hasToken = Boolean(getToken(getRole()));
+    const activeSession = hasActiveSession();
+    if (hasToken && !activeSession) {
+      route = 'login';
+      replaceRoute(route);
+    } else if (activeSession && tokenPayload(getToken(getRole()))?.mustChangePassword === true && route !== 'change-password') {
+      route = 'change-password';
+      replaceRoute(route);
+    } else if (activeSession && (route === 'home' || route === 'login')) {
+      route = dashboardRoute();
+      replaceRoute(route);
+    }
     await loadTenantBranding();
-    const route = currentHash();
     if (!routes.has(route)) return renderLanding();
     switch (route) {
       case 'home': renderLanding(); break;
       case 'school-register': renderSchoolRegister(); break;
       case 'login': renderLogin(); break;
+      case 'change-password': renderStudentPasswordChange(); break;
       case 'reset': renderReset(); break;
       case 'track': renderTrack(); break;
       case 'platform': renderPlatform(); break;
