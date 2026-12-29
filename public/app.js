@@ -5,7 +5,7 @@
   const routes = new Set([
     'home', 'school-register', 'login', 'register', 'reset', 'track', 'change-password',
     'platform', 'admin', 'staff', 'student', 'academics', 'lms', 'library', 'exams', 'payments', 'applications',
-    'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files', 'teaching', 'finance-overview'
+    'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files', 'teaching', 'finance-overview', 'results', 'approvals'
   ]);
 
   const state = {
@@ -570,6 +570,7 @@
       { route: 'academics', icon: '◷', label: 'Courses' },
       { route: 'lms', icon: '▤', label: 'Learning' },
       { route: 'exams', icon: '◈', label: 'Examinations' },
+      { route: 'results', icon: '✓', label: 'Results' },
       { route: 'files', icon: '↥', label: 'Files' },
       { route: 'payments', icon: '₦', label: 'Finance' },
       { route: 'profile', icon: '◎', label: 'Profile' },
@@ -826,6 +827,8 @@
       case 'visit':
       case 'support':
       case 'teaching':
+      case 'results':
+      case 'approvals':
       case 'finance-overview':
       case 'files':
         if (window.SchoolWorkspaces) {

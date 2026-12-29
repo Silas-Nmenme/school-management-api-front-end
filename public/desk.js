@@ -47,6 +47,47 @@
       + panel('Overdue invoices', table(['Invoice', 'Description', 'Balance', 'Due'], live.filter(late).map((i) => [i.invoiceNumber, i.description, `${i.currency} ${(i.balanceMinor / 100).toLocaleString()}`, new Date(i.dueAt).toLocaleDateString()]), 'Nothing overdue.'));
   });
 
+  function approvals(page) {
+    return load(page, 'Result approval', '/desk/results/pending', ({ results }) => results.length
+      ? panel('Awaiting approval', `<form id="approve-form"><p><label><input type="checkbox" data-all> Select all</label></p>${results.map((r) => `<p><label><input type="checkbox" name="result" value="${h(r._id)}" data-score="${h(r.score)}"> ${h(r.student?.studentId)} · ${h(r.student?.Firstname)} ${h(r.student?.Lastname)} · ${h(r.exam?.title)} · <strong>${h(r.score)}/${h(r.exam?.maxScore)}</strong></label></p>`).join('')}<button class="btn btn-primary" type="submit">Approve selected</button></form>`)
+      : '<p>No results are waiting for approval.</p>');
+  }
+
+  const sheet = ({ student, semesters, units, cgpa }) => `<div id="transcript"><h2>Academic transcript</h2><p>${h(student.Firstname)} ${h(student.Lastname)} · ${h(student.studentId)}</p>`
+    + (semesters.map((s) => panel(`${h(s.session)} · ${h(s.semester)}`, table(['Code', 'Course', 'Units', 'Score', 'Grade'], s.courses.map((c) => [c.code, c.name, c.units, c.total, c.grade]), '') + `<p><strong>GPA ${s.gpa}</strong> · CGPA ${s.cgpa}</p>`)).join('') || '<p>No approved results yet.</p>')
+    + (cgpa ? `<h3>CGPA ${cgpa} (${units} units, 5-point scale)</h3><p>Unofficial until signed by the school.</p>` : '')
+    + '</div><button class="btn btn-primary" data-print>Print or save as PDF</button>';
+
+  function results(page) {
+    if (SchoolApp.getRole() === 'student') return load(page, 'Results', '/desk/transcript', sheet);
+    page('Transcripts', 'Workspace', '<form id="transcript-lookup"><div class="field"><label>Student ID</label><input name="studentId" required></div><button class="btn btn-primary" type="submit">Show transcript</button></form><div id="desk"></div>');
+  }
+
+  document.addEventListener('click', (event) => {
+    if (event.target.closest('[data-print]')) window.print();
+  });
+  document.addEventListener('change', (event) => {
+    if (event.target.matches('[data-all]')) document.querySelectorAll('[name="result"]').forEach((box) => { box.checked = event.target.checked; });
+  });
+  document.addEventListener('submit', async (event) => {
+    const { id } = event.target;
+    if (id !== 'approve-form' && id !== 'transcript-lookup') return;
+    event.preventDefault();
+    try {
+      if (id === 'transcript-lookup') {
+        const studentId = encodeURIComponent(event.target.elements.studentId.value.trim());
+        document.getElementById('desk').innerHTML = sheet(await SchoolApi.request(`/desk/transcript?studentId=${studentId}`));
+        return;
+      }
+      const chosen = [...event.target.querySelectorAll('[name="result"]:checked')].map((box) => ({ id: box.value, score: box.dataset.score }));
+      const { approved } = await SchoolApi.request('/desk/results/approve', { method: 'POST', body: JSON.stringify({ results: chosen }) });
+      SchoolApp.toast(`${approved} result(s) approved`);
+      location.reload();
+    } catch (error) {
+      SchoolApp.toast(error.message, 'error');
+    }
+  });
+
   document.addEventListener('submit', async (event) => {
     const form = event.target.closest('[data-reply]');
     if (!form) return;
@@ -63,5 +104,5 @@
     }
   });
 
-  window.EdvoraDesk = { support, teaching, finance };
+  window.EdvoraDesk = { support, teaching, finance, approvals, results };
 })();

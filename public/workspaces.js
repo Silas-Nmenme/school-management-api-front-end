@@ -61,6 +61,8 @@
         { route: 'finance-overview', icon: '◫', label: 'Finance overview' },
         { route: 'requests', icon: '✉', label: 'Requests' },
         { route: 'support', icon: '✉', label: 'Support inbox' },
+        { route: 'approvals', icon: '✓', label: 'Result approval' },
+        { route: 'results', icon: '▤', label: 'Transcripts' },
         { route: 'reports', icon: '▤', label: 'Reports' },
         { route: 'settings', icon: '⚙', label: 'Settings' }
       ];
@@ -91,6 +93,7 @@
       { route: 'academics', icon: '◷', label: 'Courses' },
       { route: 'lms', icon: '▤', label: 'Learning' },
       { route: 'library', icon: '▣', label: 'Library' },
+      { route: 'results', icon: '✓', label: 'Results' },
       { route: 'exams', icon: '◈', label: 'Examinations' },
       { route: 'files', icon: '↥', label: 'Files' },
       { route: 'payments', icon: '₦', label: 'Finance' },
@@ -986,6 +989,8 @@
         case 'contact': return renderContact();
         case 'visit': return renderVisit();
         case 'support': return isSignedIn(['student', 'admin', 'staff', 'teacher', 'administrator']) && window.EdvoraDesk.support(page);
+        case 'results': return isSignedIn(['student', 'admin']) && window.EdvoraDesk.results(page);
+        case 'approvals': return isSignedIn(['admin']) && window.EdvoraDesk.approvals(page);
         case 'teaching': return isSignedIn(['lecturer', 'teacher', 'staff']) && window.EdvoraDesk.teaching(page);
         case 'finance-overview': return isSignedIn(['finance', 'admin']) && window.EdvoraDesk.finance(page);
         case 'register': return renderPublicStudentRegistration();
@@ -1506,7 +1511,7 @@
         } else if (id === 'exam-result-form') {
           data.score = Number(data.score);
           await SchoolApi.request('/exams/results', { method: 'POST', body: JSON.stringify(data) });
-          SchoolApp.toast('Result published');
+          SchoolApp.toast(role() === 'admin' ? 'Result published' : 'Result sent for approval');
           form.reset();
           await loadExams();
         } else if (id === 'invoice-create-form') {
